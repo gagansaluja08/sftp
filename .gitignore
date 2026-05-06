@@ -3,3 +3,5 @@
 *.tfstate.backup
 *.pem
 .terraform.lock.hcl
+tfplan
+lambda/*.zip

@@ -1,34 +1,34 @@
-output "s3_bucket_name" {
-  description = "S3 bucket name"
-  value       = aws_s3_bucket.sftp.id
-}
-
-output "sftp_server_endpoint" {
-  description = "SFTP server endpoint"
-  value       = aws_transfer_server.sftp.endpoint
-}
-
 output "sftp_server_id" {
-  description = "SFTP server ID"
+  description = "Transfer Family SFTP server ID"
   value       = aws_transfer_server.sftp.id
 }
 
-output "sftp_connection_string" {
-  description = "Command to connect via SFTP"
-  value       = "sftp -i sftp-key.pem ${var.sftp_user_name}@${aws_transfer_server.sftp.endpoint}"
+output "sftp_server_endpoint" {
+  description = "SFTP endpoint hostname (resolves to private VPC ENIs only)"
+  value       = aws_transfer_server.sftp.endpoint
 }
 
-output "ec2_public_ip" {
-  description = "EC2 instance public IP"
-  value       = aws_instance.sync.public_ip
+output "sftp_user_name" {
+  description = "SFTP username"
+  value       = var.sftp_user_name
 }
 
-output "ec2_ssh_command" {
-  description = "Command to SSH into EC2"
-  value       = "ssh -i ec2-key.pem ec2-user@${aws_instance.sync.public_ip}"
+output "efs_file_system_id" {
+  description = "EFS file system backing the SFTP server"
+  value       = aws_efs_file_system.sftp.id
 }
 
-output "sync_local_path" {
-  description = "Path on EC2 where files are synced"
-  value       = var.sync_local_path
+output "secret_arn" {
+  description = "Secrets Manager secret holding the SFTP user's password"
+  value       = aws_secretsmanager_secret.sftp_user.arn
+}
+
+output "fetch_password_command" {
+  description = "Retrieve the auto-generated SFTP password"
+  value       = "aws secretsmanager get-secret-value --secret-id ${aws_secretsmanager_secret.sftp_user.name} --region ${var.aws_region} --query SecretString --output text | jq -r .Password"
+}
+
+output "sftp_connect_command" {
+  description = "Run from inside the VPC (or via VPN/peering) to connect"
+  value       = "sftp ${var.sftp_user_name}@${aws_transfer_server.sftp.endpoint}"
 }

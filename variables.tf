@@ -16,26 +16,32 @@ variable "sftp_user_name" {
   default     = "sftpuser"
 }
 
-variable "ec2_instance_type" {
-  description = "EC2 instance type"
+variable "vpc_id" {
+  description = "VPC to deploy into. Leave empty to use the default VPC."
   type        = string
-  default     = "t3.micro"
+  default     = ""
 }
 
-variable "sync_interval_minutes" {
-  description = "How often (in minutes) to sync between S3 and EC2"
+variable "subnet_ids" {
+  description = "Subnet IDs (recommend >=2 different AZs) for the SFTP VPC endpoint and EFS mount targets. If empty, all subnets in the chosen VPC are used."
+  type        = list(string)
+  default     = []
+}
+
+variable "allowed_client_cidrs" {
+  description = "CIDR blocks allowed to reach the SFTP endpoint on port 22. If empty, defaults to the chosen VPC's CIDR."
+  type        = list(string)
+  default     = []
+}
+
+variable "posix_uid" {
+  description = "POSIX UID for the SFTP user on EFS"
   type        = number
-  default     = 5
+  default     = 1000
 }
 
-variable "sync_local_path" {
-  description = "Local path on EC2 for synced files"
-  type        = string
-  default     = "/opt/sftp-sync"
-}
-
-variable "allowed_ssh_cidr" {
-  description = "CIDR block allowed to SSH into EC2"
-  type        = string
-  default     = "0.0.0.0/0"
+variable "posix_gid" {
+  description = "POSIX GID for the SFTP user on EFS"
+  type        = number
+  default     = 1000
 }
