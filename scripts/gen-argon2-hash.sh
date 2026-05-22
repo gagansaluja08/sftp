@@ -1,19 +1,17 @@
 #!/usr/bin/env bash
 #
-# Generate an Argon2 password hash for the AWS Transfer Family custom IdP.
+# Generate an Argon2 password hash for ONE SFTP user.
 #
-# The hash is stored (via Terraform, in idp.tf) in the toolkit's DynamoDB user
-# record; the IdP Lambda verifies SFTP password logins against it. The
-# plaintext password is never stored anywhere by this project -- record it
-# somewhere safe yourself.
+# For many users at once, use gen-argon2-users.sh instead. The hash goes into
+# the sftp_users map in secrets.auto.tfvars; the IdP Lambda verifies password
+# logins against it. The plaintext password is never stored by this project.
 #
 # Usage:
 #   pip3 install argon2-cffi          # one-time dependency
 #   ./scripts/gen-argon2-hash.sh      # prompts for the password, prints a hash
 #
-# To write the result straight into the gitignored tfvars file:
-#   printf 'sftp_user_password_argon2_hash = "%s"\n' \
-#     "$(./scripts/gen-argon2-hash.sh)" > secrets.auto.tfvars
+# Then add a line to the sftp_users map in secrets.auto.tfvars, e.g.:
+#   "alice" = "<the printed hash>"
 #
 set -euo pipefail
 

@@ -10,12 +10,6 @@ variable "project_name" {
   default     = "sftp-sync"
 }
 
-variable "sftp_user_name" {
-  description = "SFTP username"
-  type        = string
-  default     = "sftpuser"
-}
-
 variable "vpc_id" {
   description = "VPC to deploy into. Leave empty to use the default VPC."
   type        = string
@@ -23,7 +17,7 @@ variable "vpc_id" {
 }
 
 variable "subnet_ids" {
-  description = "Subnet IDs (recommend >=2 different AZs) for the SFTP VPC endpoint and EFS mount targets. If empty, all subnets in the chosen VPC are used."
+  description = "Subnet IDs (recommend >=2 different AZs) for the SFTP VPC endpoint. If empty, all subnets in the chosen VPC are used."
   type        = list(string)
   default     = []
 }
@@ -40,8 +34,9 @@ variable "idp_stack_name" {
   default     = "sftp-sync-idp"
 }
 
-variable "sftp_user_password_argon2_hash" {
-  description = "Argon2 PHC-format hash of the SFTP user's password. Generate with scripts/gen-argon2-hash.sh and place it in secrets.auto.tfvars. Stored in the toolkit's DynamoDB user record; the IdP Lambda verifies password logins against it."
-  type        = string
+variable "sftp_users" {
+  description = "Map of SFTP username => Argon2 password hash. Generate hashes with scripts/gen-argon2-users.sh (bulk) or scripts/gen-argon2-hash.sh (single) and set this map in secrets.auto.tfvars. Each user gets a dedicated S3 folder home/<username>/ and is isolated to it."
+  type        = map(string)
+  default     = {}
   sensitive   = true
 }

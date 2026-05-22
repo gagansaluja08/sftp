@@ -34,10 +34,11 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "sftp" {
   }
 }
 
-# ---------- IAM role assumed by Transfer Family for the SFTP user ----------
-# Scoped to this dedicated bucket. The user record (idp.tf) lands the user in
-# the s3://<bucket>/<username> prefix. For multi-user isolation, add per-prefix
-# conditions or a scoped session policy.
+# ---------- IAM role assumed by Transfer Family for SFTP sessions ----------
+# A single role shared by every user. It grants access to the home/ area of the
+# bucket; the per-session scope-down policy in idp.tf then narrows each session
+# to that user's own home/<username>/ prefix. One role + N session policies
+# avoids the per-account IAM role limit and scales to thousands of users.
 
 resource "aws_iam_role" "sftp_user" {
   name = "${var.project_name}-sftp-user-role"
@@ -75,7 +76,7 @@ resource "aws_iam_role_policy" "sftp_user_s3" {
           "s3:GetObjectVersion",
           "s3:GetObjectAttributes",
         ]
-        Resource = "${aws_s3_bucket.sftp.arn}/*"
+        Resource = "${aws_s3_bucket.sftp.arn}/home/*"
       },
     ]
   })

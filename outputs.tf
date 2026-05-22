@@ -8,13 +8,18 @@ output "sftp_server_endpoint" {
   value       = aws_transfer_server.sftp.endpoint
 }
 
-output "sftp_user_name" {
-  description = "SFTP username"
-  value       = var.sftp_user_name
+output "sftp_usernames" {
+  description = "SFTP usernames currently provisioned"
+  value       = nonsensitive(keys(var.sftp_users))
+}
+
+output "sftp_user_count" {
+  description = "Number of SFTP users provisioned"
+  value       = nonsensitive(length(var.sftp_users))
 }
 
 output "s3_bucket" {
-  description = "S3 bucket backing the SFTP server"
+  description = "S3 bucket backing the SFTP server; each user is isolated to home/<username>/"
   value       = aws_s3_bucket.sftp.id
 }
 
@@ -28,7 +33,7 @@ output "idp_users_table" {
   value       = local.idp_users_table
 }
 
-output "sftp_connect_command" {
-  description = "Run from inside the VPC (or via VPN/peering) to connect; authenticate with the password whose Argon2 hash you configured"
-  value       = "sftp ${var.sftp_user_name}@${aws_transfer_server.sftp.endpoint}"
+output "sftp_connect_hint" {
+  description = "How to connect (run from inside the VPC or via the bastion)"
+  value       = "sftp <username>@${aws_transfer_server.sftp.endpoint}"
 }
