@@ -64,44 +64,11 @@ resource "aws_security_group" "bastion" {
   }
 }
 
-resource "aws_iam_role" "bastion" {
-  name = "${var.project_name}-bastion-role"
-
-  assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect    = "Allow"
-      Principal = { Service = "ec2.amazonaws.com" }
-      Action    = "sts:AssumeRole"
-    }]
-  })
-}
-
-resource "aws_iam_role_policy" "bastion_secrets" {
-  name = "${var.project_name}-bastion-secrets"
-  role = aws_iam_role.bastion.id
-
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect   = "Allow"
-      Action   = ["secretsmanager:GetSecretValue"]
-      Resource = aws_secretsmanager_secret.sftp_user.arn
-    }]
-  })
-}
-
-resource "aws_iam_instance_profile" "bastion" {
-  name = "${var.project_name}-bastion-profile"
-  role = aws_iam_role.bastion.name
-}
-
 resource "aws_instance" "bastion" {
   ami                         = data.aws_ami.al2023.id
   instance_type               = "t2.micro"
   subnet_id                   = local.subnet_ids[0]
   vpc_security_group_ids      = [aws_security_group.bastion.id]
-  iam_instance_profile        = aws_iam_instance_profile.bastion.name
   key_name                    = aws_key_pair.bastion.key_name
   associate_public_ip_address = true
 

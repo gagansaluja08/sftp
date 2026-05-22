@@ -1,78 +1,94 @@
 # AWS Transfer Family SFTP + EFS
 
-Terraform module that provisions a **VPC-private** AWS Transfer Family SFTP server backed by **EFS**, with username/password auth handled by a **custom Lambda identity provider**. A public-subnet **bastion** is included for connectivity testing.
+Terraform that provisions a **VPC-private** AWS Transfer Family SFTP server backed by **EFS**, with username/password auth handled by the [aws-samples **toolkit-for-aws-transfer-family** custom IdP](https://github.com/aws-samples/toolkit-for-aws-transfer-family) running its **Argon2** module. A public-subnet **bastion** is included for connectivity testing.
+
+## Two stacks
+
+This project is deployed in two parts:
+
+| Stack | Tool | Provisions | Deploy guide |
+|---|---|---|---|
+| **Custom IdP** | AWS SAM | IdP handler Lambda + 2 DynamoDB tables | [`CUSTOM-IDP.md`](CUSTOM-IDP.md) |
+| **SFTP infrastructure** | Terraform (this repo) | Transfer server, EFS, bastion, IdP/user records | this README |
+
+The SAM stack must be deployed **first** — Terraform looks up its Lambda and tables by name (`idp_stack_name`).
 
 ## Architecture
 
 ```
-                    ┌─────────────────────────────────────────────────────────┐
-                    │                          VPC                            │
-                    │                                                         │
-   SFTP client      │   ┌────────────────┐         ┌──────────────────────┐  │
-   (in-VPC, peered, │   │   Bastion EC2  │         │  Transfer Family     │  │
-    or via bastion) │   │   t2.micro     │  SFTP   │  SFTP Server         │  │
-        │           │   │   (public IP)  │ ──────► │  endpoint=VPC        │  │
-        │  SSH      │   │                │  :22    │  domain=EFS          │  │
-        ├──────────►│   │  AL2023        │         │  identity=AWS_LAMBDA │  │
-        │           │   └────────────────┘         └─────────┬────────────┘  │
-        │           │                                        │               │
-        │  SFTP     │                            invokes     │  NFS :2049    │
-        ├───────────┼─────────────────────────►  ┌───────────▼────────────┐  │
-                    │                            │  Auth Lambda            │  │
-                    │   ┌─────────────────────┐  │  (auth.py)              │  │
-                    │   │  Setup Lambda       │  │  reads Secrets Manager  │  │
-                    │   │  (setup.py)         │  │  returns POSIX profile  │  │
-                    │   │  one-shot bootstrap │  │  + EFS HomeDirectory    │  │
-                    │   │  /home/<user>       │  └────────────┬────────────┘  │
-                    │   │  on EFS             │               │               │
-                    │   └──────────┬──────────┘               │               │
-                    │              │ NFS :2049                │               │
-                    │              ▼                          ▼               │
-                    │   ┌──────────────────────────────────────────────────┐  │
-                    │   │  EFS file system  (encrypted)                    │  │
-                    │   │   ├── mount targets in each subnet               │  │
-                    │   │   └── access point → /home/<user>  (uid/gid)     │  │
-                    │   └──────────────────────────────────────────────────┘  │
-                    └─────────────────────────────────────────────────────────┘
-
-                              ┌────────────────────────┐
-                              │   Secrets Manager      │
-                              │   sftp-sync/sftp/<u>   │
-                              │   { Password, Role,    │
-                              │     HomeDirectory,     │
-                              │     PosixProfile }     │
-                              └────────────────────────┘
+   SFTP client                          ┌─ Toolkit custom-idp solution (separate SAM stack) ──┐
+   (in-VPC, peered,                      │                                                    │
+    or via bastion)                      │   ┌──────────────────┐      DynamoDB               │
+        │                     invoke ────┼──►│  IdP Lambda      │──┐  ┌───────────────────┐   │
+        │                     │          │   │  <stack>-idp     │  └─►│ <stack>_users     │   │
+        │                     │          │   │  argon2 module   │     │ <stack>_identity_ │   │
+        │                     │          │   └──────────────────┘     │   providers      │   │
+   ┌────┼─────────────────────┼──────┐   │                            └───────────────────┘   │
+   │    │         VPC         │      │   └──────────────────────────────────────────────────────┘
+   │    │                     │      │
+   │  ┌─▼───────────┐  ┌───────┴────────────┐
+   │  │ Bastion EC2 │  │  Transfer Family   │
+   │  │ t2.micro    │──┤  SFTP Server       │  SSH :22 from bastion / in-VPC client
+   │  │ (test only) │  │  endpoint = VPC    │
+   │  └─────────────┘  │  domain   = EFS    │
+   │                   │  identity = LAMBDA │
+   │                   └─────────┬──────────┘
+   │                             │ NFS :2049
+   │  ┌───────────────┐  ┌───────▼─────────────────────────────┐
+   │  │ Setup Lambda  │  │  EFS file system (encrypted)        │
+   │  │ (setup.py)    │─►│   ├── mount target per subnet       │
+   │  │ one-shot      │  │   └── access point → /home/<user>   │
+   │  │ bootstrap     │  │       (uid:gid 1000:1000)           │
+   │  └───────────────┘  └─────────────────────────────────────┘
+   └──────────────────────────────────────────────────────────────┘
 ```
+
+The IdP Lambda is **not** VPC-attached: the Argon2 module only reads DynamoDB, so no private networking is required.
 
 ### Components
 
-| Resource | Purpose |
-|---|---|
-| `aws_transfer_server.sftp` | SFTP server, VPC endpoint, EFS domain, Lambda identity provider |
-| `aws_efs_file_system.sftp` | Encrypted EFS storage backing user home directories |
-| `aws_efs_access_point.user_home` | Scoped POSIX access for `/home/<user>` |
-| `aws_lambda_function.auth` | Custom identity provider — validates password against Secrets Manager, returns POSIX profile + role |
-| `aws_lambda_function.setup` | One-shot bootstrap that creates the user's EFS home directory |
-| `aws_secretsmanager_secret.sftp_user` | Stores password and SFTP user metadata |
-| `aws_instance.bastion` | t2.micro public-subnet host for SFTP testing |
-| Security groups | Tight 22/2049 rules between SFTP endpoint, Lambda, EFS, bastion |
+| Resource | Stack | Purpose |
+|---|---|---|
+| `aws_transfer_server.sftp` | Terraform | SFTP server, VPC endpoint, EFS domain, Lambda identity provider |
+| `aws_efs_file_system.sftp` | Terraform | Encrypted EFS storage backing user home directories |
+| `aws_efs_access_point.user_home` | Terraform | Scoped POSIX access for `/home/<user>` |
+| `aws_lambda_function.setup` | Terraform | One-shot bootstrap that creates the user's EFS home directory |
+| `aws_dynamodb_table_item.local_password` | Terraform | Identity-provider record → `argon2` module |
+| `aws_dynamodb_table_item.sftp_user` | Terraform | User record — session settings + Argon2 password hash |
+| `aws_instance.bastion` | Terraform | t2.micro public-subnet host for SFTP testing |
+| IdP handler Lambda `<stack>-idp` | SAM | Custom identity provider — verifies password, returns user config |
+| DynamoDB `<stack>_users` / `<stack>_identity_providers` | SAM | Storage for the records above |
 
 ### Auth flow
+
 1. Client connects to the Transfer Family VPC endpoint (`s-xxxx.server.transfer.<region>.amazonaws.com`).
-2. Transfer invokes `auth` Lambda with `username` + `password`.
-3. Lambda fetches `sftp-sync/sftp/<username>` from Secrets Manager and compares the password.
-4. On match, Lambda returns `Role`, `HomeDirectory` (`/<efs-id>/home/<user>`), and `PosixProfile` (`uid/gid`).
-5. Transfer mounts EFS for the session at the user's home directory.
+2. Transfer invokes the IdP Lambda with `username` + `password`.
+3. The handler lowercases the username and reads the matching record from `<stack>_users`.
+4. It loads the `local_password` record from `<stack>_identity_providers` and dispatches to the `argon2` module.
+5. The `argon2` module verifies the password against the `argon2_hash` stored in the user record.
+6. On success, Transfer receives `Role`, `HomeDirectory` (`/<efs-id>/home/<user>`), and `PosixProfile` from the user record.
+7. Transfer assumes the role and mounts EFS for the session at the user's home directory.
 
 ## Usage
 
+See [`CUSTOM-IDP.md`](CUSTOM-IDP.md) for the full runbook. In brief:
+
 ```bash
+# 1. Deploy the toolkit custom-idp SAM stack (run in AWS CloudShell)
+#    -> stack name "sftp-sync-idp", UseVPC=false, UserNameDelimiter=@@
+
+# 2. Set the SFTP password
+pip3 install argon2-cffi
+cp secrets.auto.tfvars.example secrets.auto.tfvars
+./scripts/gen-argon2-hash.sh        # paste the hash into secrets.auto.tfvars
+
+# 3. Deploy this Terraform (after the SAM stack exists)
 terraform init
-terraform plan -out=tfplan
-terraform apply tfplan
+terraform apply
 ```
 
 ### Inputs (variables.tf)
+
 | Variable | Default | Notes |
 |---|---|---|
 | `aws_region` | `us-east-1` | |
@@ -82,52 +98,55 @@ terraform apply tfplan
 | `subnet_ids` | *(all subnets)* | Recommend ≥2 AZs |
 | `allowed_client_cidrs` | *(VPC CIDR)* | CIDRs allowed on `:22` |
 | `posix_uid` / `posix_gid` | `1000` / `1000` | EFS ownership |
+| `idp_stack_name` | `sftp-sync-idp` | Name of the toolkit SAM stack |
+| `sftp_user_password_argon2_hash` | *(required)* | Argon2 hash — set in `secrets.auto.tfvars` |
 | `bastion_ssh_cidr` | `0.0.0.0/0` | **Tighten to your IP** |
 
 ### Outputs
+
 - `sftp_server_endpoint` — VPC endpoint hostname
 - `sftp_connect_command` — ready-to-use `sftp` command
+- `idp_lambda_function` / `idp_users_table` — the wired-up toolkit resources
 - `bastion_public_ip` / `bastion_ssh_command`
-- `fetch_password_command` — pulls the generated password from Secrets Manager
-- `efs_file_system_id`, `secret_arn`, `sftp_server_id`
+- `efs_file_system_id`, `sftp_server_id`, `sftp_user_name`
 
 ### Connecting
 
 ```bash
-# 1. Get the password
-aws secretsmanager get-secret-value \
-  --secret-id sftp-sync/sftp/sftpuser \
-  --region us-east-1 \
-  --query SecretString --output text | jq -r .Password
-
-# 2. SSH into the bastion (the SFTP endpoint is VPC-private)
+# 1. SSH into the bastion (the SFTP endpoint is VPC-private)
 ssh -i ./bastion-key.pem ec2-user@<bastion_public_ip>
 
-# 3. From the bastion, sftp to the Transfer Family endpoint
+# 2. From the bastion, sftp to the Transfer Family endpoint
 sftp sftpuser@<sftp_server_endpoint>
+#    password = the plaintext you hashed with gen-argon2-hash.sh
 ```
 
 ## Cleanup
 
 ```bash
-terraform destroy
+terraform destroy                                    # this repo's stack
+sam delete --stack-name sftp-sync-idp                # the toolkit stack (in CloudShell)
 ```
 
-The bastion is intentionally optional — delete `bastion.tf` (or `terraform destroy -target=...`) once you no longer need an in-VPC test host.
+The `<stack>_users` / `<stack>_identity_providers` tables have a `RetainExceptOnCreate` deletion policy — delete them manually if you want them gone. The bastion is optional: delete `bastion.tf` once you no longer need an in-VPC test host.
 
 ## File layout
 
 ```
 .
-├── main.tf            # Providers, VPC/subnet discovery, locals
-├── variables.tf       # Inputs
-├── outputs.tf         # Connection helpers
-├── sftp.tf            # Transfer Family server
-├── efs.tf             # EFS, mount targets, access point, security groups
-├── lambda.tf          # auth + setup Lambdas, IAM
-├── secrets.tf         # Secrets Manager user record
-├── bastion.tf         # Test bastion (optional)
-└── lambda/
-    ├── auth.py        # Custom identity provider
-    └── setup.py       # EFS home directory bootstrap
+├── main.tf                      # Providers, VPC/subnet discovery, locals
+├── variables.tf                 # Inputs
+├── outputs.tf                   # Connection helpers
+├── sftp.tf                      # Transfer Family server
+├── efs.tf                       # EFS, mount targets, access point, security groups
+├── lambda.tf                    # Setup Lambda + IAM
+├── idp.tf                       # Toolkit Lambda lookup + IdP/user DynamoDB records
+├── bastion.tf                   # Test bastion (optional)
+├── lambda/
+│   └── setup.py                 # EFS home directory bootstrap
+├── scripts/
+│   └── gen-argon2-hash.sh       # Argon2 password hash generator
+├── secrets.auto.tfvars.example  # Template for the (gitignored) hash variable
+├── CUSTOM-IDP.md                # Toolkit SAM-stack deploy runbook
+└── architecture.md              # Deep dive
 ```

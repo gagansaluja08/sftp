@@ -18,17 +18,17 @@ output "efs_file_system_id" {
   value       = aws_efs_file_system.sftp.id
 }
 
-output "secret_arn" {
-  description = "Secrets Manager secret holding the SFTP user's password"
-  value       = aws_secretsmanager_secret.sftp_user.arn
+output "idp_lambda_function" {
+  description = "Custom IdP Lambda (from the toolkit SAM stack) wired to the SFTP server"
+  value       = data.aws_lambda_function.toolkit_idp.function_name
 }
 
-output "fetch_password_command" {
-  description = "Retrieve the auto-generated SFTP password"
-  value       = "aws secretsmanager get-secret-value --secret-id ${aws_secretsmanager_secret.sftp_user.name} --region ${var.aws_region} --query SecretString --output text | jq -r .Password"
+output "idp_users_table" {
+  description = "DynamoDB table holding the toolkit user records"
+  value       = local.idp_users_table
 }
 
 output "sftp_connect_command" {
-  description = "Run from inside the VPC (or via VPN/peering) to connect"
+  description = "Run from inside the VPC (or via VPN/peering) to connect; authenticate with the password whose Argon2 hash you configured"
   value       = "sftp ${var.sftp_user_name}@${aws_transfer_server.sftp.endpoint}"
 }

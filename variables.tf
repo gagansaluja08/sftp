@@ -45,3 +45,15 @@ variable "posix_gid" {
   type        = number
   default     = 1000
 }
+
+variable "idp_stack_name" {
+  description = "Name of the toolkit-for-aws-transfer-family custom-idp SAM/CloudFormation stack. Terraform derives the IdP Lambda name (<stack>-idp) and DynamoDB table names (<stack>_users, <stack>_identity_providers) from it. The stack must be deployed before running terraform apply."
+  type        = string
+  default     = "sftp-sync-idp"
+}
+
+variable "sftp_user_password_argon2_hash" {
+  description = "Argon2 PHC-format hash of the SFTP user's password. Generate with scripts/gen-argon2-hash.sh and place it in secrets.auto.tfvars. Stored in the toolkit's DynamoDB user record; the IdP Lambda verifies password logins against it."
+  type        = string
+  sensitive   = true
+}

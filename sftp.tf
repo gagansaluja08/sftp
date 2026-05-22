@@ -1,11 +1,13 @@
 # ---------- AWS Transfer Family SFTP Server ----------
-# Private VPC endpoint, EFS-backed, custom Lambda identity provider for
-# username/password auth. With AWS_LAMBDA identity, there is no
-# aws_transfer_user resource — the Lambda response IS the user definition.
+# Private VPC endpoint, EFS-backed. Authentication is delegated to the
+# toolkit-for-aws-transfer-family custom-idp Lambda (Argon2 username/password).
+# With AWS_LAMBDA identity there is no aws_transfer_user resource — the IdP
+# Lambda's DynamoDB-backed response IS the user definition. The Lambda's
+# transfer.amazonaws.com invoke permission is granted by the SAM stack.
 
 resource "aws_transfer_server" "sftp" {
   identity_provider_type = "AWS_LAMBDA"
-  function               = aws_lambda_function.auth.arn
+  function               = data.aws_lambda_function.toolkit_idp.arn
   endpoint_type          = "VPC"
   protocols              = ["SFTP"]
   domain                 = "EFS"
