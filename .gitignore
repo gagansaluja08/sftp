@@ -4,6 +4,5 @@
 *.pem
 .terraform.lock.hcl
 tfplan
-lambda/*.zip
 secrets.auto.tfvars
 toolkit-for-aws-transfer-family/

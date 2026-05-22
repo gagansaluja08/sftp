@@ -85,8 +85,7 @@ deployed) SAM stack, points the Transfer server at the Lambda, and writes the
   `secrets.auto.tfvars`, `terraform apply`.
 - **Add a user:** add another `aws_dynamodb_table_item` in `idp.tf` with a new
   `user` value and `identity_provider_key = "local_password"`. Each user needs
-  its own Argon2 hash (and, for a separate home directory, its own EFS access
-  point + setup invocation).
+  its own Argon2 hash; point its `HomeDirectory` at a distinct S3 prefix.
 - **Update the toolkit Lambda code:** re-run `./build.sh` + `sam deploy` in
   CloudShell. Terraform is unaffected.
 

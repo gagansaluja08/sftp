@@ -34,18 +34,6 @@ variable "allowed_client_cidrs" {
   default     = []
 }
 
-variable "posix_uid" {
-  description = "POSIX UID for the SFTP user on EFS"
-  type        = number
-  default     = 1000
-}
-
-variable "posix_gid" {
-  description = "POSIX GID for the SFTP user on EFS"
-  type        = number
-  default     = 1000
-}
-
 variable "idp_stack_name" {
   description = "Name of the toolkit-for-aws-transfer-family custom-idp SAM/CloudFormation stack. Terraform derives the IdP Lambda name (<stack>-idp) and DynamoDB table names (<stack>_users, <stack>_identity_providers) from it. The stack must be deployed before running terraform apply."
   type        = string

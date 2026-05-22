@@ -30,7 +30,7 @@ resource "aws_dynamodb_table_item" "local_password" {
 
 # User record: maps the SFTP username to the local_password provider and
 # carries the AWS Transfer session settings plus the Argon2 password hash.
-# These settings previously lived in the Secrets Manager secret. The IdP
+# HomeDirectory lands the user in the s3://<bucket>/<username> prefix. The IdP
 # handler lowercases the incoming username, so the key is stored lowercased.
 resource "aws_dynamodb_table_item" "sftp_user" {
   table_name = local.idp_users_table
@@ -42,13 +42,9 @@ resource "aws_dynamodb_table_item" "sftp_user" {
     identity_provider_key = { S = "local_password" }
     config = { M = {
       Role              = { S = aws_iam_role.sftp_user.arn }
-      HomeDirectory     = { S = "/${aws_efs_file_system.sftp.id}${local.user_home_path}" }
+      HomeDirectory     = { S = "/${aws_s3_bucket.sftp.id}/${lower(var.sftp_user_name)}" }
       HomeDirectoryType = { S = "PATH" }
-      PosixProfile = { M = {
-        Uid = { S = tostring(var.posix_uid) }
-        Gid = { S = tostring(var.posix_gid) }
-      } }
-      argon2_hash = { S = var.sftp_user_password_argon2_hash }
+      argon2_hash       = { S = var.sftp_user_password_argon2_hash }
     } }
   })
 }

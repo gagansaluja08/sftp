@@ -13,9 +13,9 @@ output "sftp_user_name" {
   value       = var.sftp_user_name
 }
 
-output "efs_file_system_id" {
-  description = "EFS file system backing the SFTP server"
-  value       = aws_efs_file_system.sftp.id
+output "s3_bucket" {
+  description = "S3 bucket backing the SFTP server"
+  value       = aws_s3_bucket.sftp.id
 }
 
 output "idp_lambda_function" {

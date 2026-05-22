@@ -10,10 +10,6 @@ terraform {
       source  = "hashicorp/random"
       version = "~> 3.0"
     }
-    archive = {
-      source  = "hashicorp/archive"
-      version = "~> 2.4"
-    }
     tls = {
       source  = "hashicorp/tls"
       version = "~> 4.0"
@@ -28,8 +24,6 @@ terraform {
 provider "aws" {
   region = var.aws_region
 }
-
-data "aws_caller_identity" "current" {}
 
 # ---------- VPC / Subnet discovery ----------
 
@@ -50,7 +44,6 @@ data "aws_subnets" "fallback" {
 locals {
   subnet_ids           = length(var.subnet_ids) > 0 ? var.subnet_ids : data.aws_subnets.fallback[0].ids
   allowed_client_cidrs = length(var.allowed_client_cidrs) > 0 ? var.allowed_client_cidrs : [data.aws_vpc.selected.cidr_block]
-  user_home_path       = "/home/${var.sftp_user_name}"
 }
 
 resource "random_id" "suffix" {
